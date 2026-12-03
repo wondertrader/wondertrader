@@ -15,6 +15,22 @@
 
 using namespace std;
 
+/*
+ *	Calculates the aligned end-minute of the period bar containing a base bar
+ *	that ends at uMinute. uMinute can be smaller than baseMins at the session
+ *	start (e.g. an auction bar or the boundary bar of a full-day session), and
+ *	the uint32_t underflow then produced an invalid bar time, so clamp the
+ *	result to the session start. Fixes #224
+ */
+static inline uint32_t alignBarMinute(uint32_t uMinute, uint32_t baseMins, uint32_t steplen)
+{
+	if(uMinute < baseMins)
+		return 0;
+
+	uMinute -= baseMins;
+	return (uMinute / steplen)*steplen + steplen;
+}
+
 
 WTSBarStruct* WTSDataFactory::updateKlineData(WTSKlineData* klineData, WTSTickData* tick, WTSSessionInfo* sInfo, bool bAlignSec/* = false*/)
 {
@@ -108,8 +124,7 @@ WTSBarStruct* WTSDataFactory::updateMin1Data(WTSSessionInfo* sInfo, WTSKlineData
 		auto secIdx = it - secMins.begin();
 		if (secIdx == 0)
 		{
-			uMinute -= 1;
-			uBarMin = (uMinute / steplen)*steplen + steplen;
+			uBarMin = alignBarMinute(uMinute, 1, steplen);
 			if (uBarMin > secMins[secIdx])
 				uBarMin = secMins[secIdx];
 		}
@@ -123,8 +138,7 @@ WTSBarStruct* WTSDataFactory::updateMin1Data(WTSSessionInfo* sInfo, WTSKlineData
 	}
 	else
 	{
-		uMinute -= 1;
-		uBarMin = (uMinute / steplen)*steplen + steplen;
+		uBarMin = alignBarMinute(uMinute, 1, steplen);
 	}
 
 	uint64_t uBarTime = sInfo->minuteToTime(uBarMin);
@@ -338,8 +352,7 @@ WTSBarStruct* WTSDataFactory::updateMin5Data(WTSSessionInfo* sInfo, WTSKlineData
 		auto secIdx = it - secMins.begin();
 		if (secIdx == 0)
 		{
-			uMinute -= 5;
-			uBarMin = (uMinute / steplen)*steplen + steplen;
+			uBarMin = alignBarMinute(uMinute, 5, steplen);
 			if (uBarMin > secMins[secIdx])
 				uBarMin = secMins[secIdx];
 		}
@@ -353,8 +366,7 @@ WTSBarStruct* WTSDataFactory::updateMin5Data(WTSSessionInfo* sInfo, WTSKlineData
 	}
 	else
 	{
-		uMinute -= 5;
-		uBarMin = (uMinute / steplen)*steplen + steplen;
+		uBarMin = alignBarMinute(uMinute, 5, steplen);
 	}
 
 	uint64_t uBarTime = sInfo->minuteToTime(uBarMin);
@@ -678,8 +690,7 @@ WTSKlineData* WTSDataFactory::extractMin1Data(WTSKlineSlice* baseKline, uint32_t
 			auto secIdx = it - secMins.begin();
 			if(secIdx == 0)
 			{
-				uMinute -= 1;
-				uBarMin = (uMinute / steplen)*steplen + steplen;
+				uBarMin = alignBarMinute(uMinute, 1, steplen);
 				if (uBarMin > secMins[secIdx])
 					uBarMin = secMins[secIdx];
 			}
@@ -693,8 +704,7 @@ WTSKlineData* WTSDataFactory::extractMin1Data(WTSKlineSlice* baseKline, uint32_t
 		}
 		else
 		{
-			uMinute -= 1;
-			uBarMin = (uMinute / steplen)*steplen + steplen;
+			uBarMin = alignBarMinute(uMinute, 1, steplen);
 		}
 
 		uint64_t uBarTime = sInfo->minuteToTime(uBarMin);
@@ -801,8 +811,7 @@ WTSKlineData* WTSDataFactory::extractMin5Data(WTSKlineSlice* baseKline, uint32_t
 			auto secIdx = it - secMins.begin();
 			if (secIdx == 0)
 			{
-				uMinute -= 5;
-				uBarMin = (uMinute / steplen)*steplen + steplen;
+				uBarMin = alignBarMinute(uMinute, 5, steplen);
 				if (uBarMin > secMins[secIdx])
 					uBarMin = secMins[secIdx];
 			}
@@ -816,8 +825,7 @@ WTSKlineData* WTSDataFactory::extractMin5Data(WTSKlineSlice* baseKline, uint32_t
 		}
 		else
 		{
-			uMinute -= 5;
-			uBarMin = (uMinute / steplen)*steplen + steplen;
+			uBarMin = alignBarMinute(uMinute, 5, steplen);
 		}
 
 		uint64_t uBarTime = sInfo->minuteToTime(uBarMin);
