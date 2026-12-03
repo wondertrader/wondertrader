@@ -937,6 +937,7 @@ void HisDataReplayer::run_by_bars(bool bNeedDump /* = false */)
 
 void HisDataReplayer::run_by_tasks(bool bNeedDump /* = false */)
 {
+	TimeUtils::Ticker ticker;
 	//时间调度任务不为空,则按照时间调度任务回放
 	WTSSessionInfo* sInfo = NULL;
 	const char* DEF_SESS = (strlen(_task->_session) == 0) ? DEFAULT_SESSIONID : _task->_session;
@@ -1216,6 +1217,40 @@ void HisDataReplayer::run_by_tasks(bool bNeedDump /* = false */)
 				break;
 			}
 		}
+	}
+
+	//任务回放没有单一主K线，这里选取周期最短的订阅K线作为环境品种，
+	//与run()中自动确定主K线的逻辑一致，用于生成btenv.json供WtBtSnooper/WtBtMon展示
+	if (bNeedDump && !_bars_cache.empty())
+	{
+		WTSKlinePeriod minPeriod = KP_DAY;
+		uint32_t minTimes = 1;
+		std::string envKey;
+		for (auto& m : _bars_cache)
+		{
+			const BarsListPtr& barsList = m.second;
+			if (barsList->_period < minPeriod)
+			{
+				minPeriod = barsList->_period;
+				minTimes = barsList->_times;
+				envKey = m.first;
+			}
+			else if (barsList->_period == minPeriod)
+			{
+				if (barsList->_times < minTimes)
+				{
+					envKey = m.first;
+					minTimes = barsList->_times;
+				}
+				else if (envKey.empty())
+				{
+					envKey = m.first;
+				}
+			}
+		}
+
+		const BarsListPtr& barsList = _bars_cache[envKey];
+		dump_btstate(barsList->_code.c_str(), barsList->_period, barsList->_times, _begin_time, _end_time, 100.0, ticker.nano_seconds());
 	}
 }
 
