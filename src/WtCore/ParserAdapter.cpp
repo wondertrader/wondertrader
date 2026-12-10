@@ -23,6 +23,32 @@
 
 #include "../WTSTools/WTSLogger.h"
 
+namespace
+{
+	/*
+	 *	行情时间转毫秒时间戳，和 TimeUtils::makeTime 结果相同
+	 *	mktime 每次调用都会经 tzset 去 stat /etc/localtime，这里按「日期+小时」缓存整点的时间戳
+	 *	同一小时内只加分、秒、毫秒，夏令时切换发生在整点，不影响结果
+	 */
+	inline int64_t makeTickTime(uint32_t uDate, uint32_t uTime)
+	{
+		thread_local uint64_t s_key = UINT64_MAX;
+		thread_local int64_t s_base = 0;
+		uint32_t uHour = uTime / 10000000;
+		uint64_t key = (uint64_t)uDate * 100 + uHour;
+		if (key != s_key)
+		{
+			s_base = TimeUtils::makeTime(uDate, uHour * 10000000);
+			s_key = key;
+		}
+		if (s_base == 0)
+			return 0;
+
+		return s_base + (int64_t)((uTime % 10000000) / 100000) * 60000 + (int64_t)((uTime % 100000) / 1000) * 1000 + uTime % 1000;
+	}
+}
+
+
 USING_NS_WTP;
 
 //////////////////////////////////////////////////////////////////////////
@@ -304,7 +330,7 @@ void ParserAdapter::handleQuote(WTSTickData *quote, uint32_t procFlag)
 
 	if (_check_time)
 	{
-		int64_t tick_time = TimeUtils::makeTime(quote->actiondate(), quote->actiontime());
+		int64_t tick_time = makeTickTime(quote->actiondate(), quote->actiontime());
 		int64_t local_time = TimeUtils::getLocalTimeNow();
 
 		/*
