@@ -320,21 +320,27 @@ void ParserAdapter::handleQuote(WTSTickData *quote, uint32_t procFlag)
 		}
 	}
 
-	std::string stdCode;
-	if (commInfo->getCategoty() == CC_FutOption || commInfo->getCategoty() == CC_SpotOption)
+	//标准代码只由合约决定，每个合约只转换一次
+	const std::string* pStdCode = cInfo->getStdCode();
+	if (pStdCode == NULL)
 	{
-		stdCode = CodeHelper::rawFutOptCodeToStdCode(cInfo->getCode(), cInfo->getExchg());
+		std::string stdCode;
+		if (commInfo->getCategoty() == CC_FutOption || commInfo->getCategoty() == CC_SpotOption)
+		{
+			stdCode = CodeHelper::rawFutOptCodeToStdCode(cInfo->getCode(), cInfo->getExchg());
+		}
+		else if(CodeHelper::isMonthlyCode(cInfo->getCode()))
+		{
+			//如果是分月合约，则进行主力和次主力的判断
+			stdCode = CodeHelper::rawMonthCodeToStdCode(cInfo->getCode(), cInfo->getExchg());
+		}
+		else
+		{
+			stdCode = CodeHelper::rawFlatCodeToStdCode(cInfo->getCode(), cInfo->getExchg(), cInfo->getProduct());
+		}
+		pStdCode = cInfo->setStdCode(stdCode);
 	}
-	else if(CodeHelper::isMonthlyCode(quote->code()))
-	{
-		//如果是分月合约，则进行主力和次主力的判断
-		stdCode = CodeHelper::rawMonthCodeToStdCode(cInfo->getCode(), cInfo->getExchg());
-	}
-	else
-	{
-		stdCode = CodeHelper::rawFlatCodeToStdCode(cInfo->getCode(), cInfo->getExchg(), cInfo->getProduct());
-	}
-	quote->setCode(stdCode.c_str());
+	quote->setCode(pStdCode->c_str());
 
 	_stub->handle_push_quote(quote);
 }

@@ -11,6 +11,7 @@
 #include "WTSObject.hpp"
 #include "WTSTypes.h"
 #include "FasterDefs.h"
+#include <atomic>
 #include <string>
 #include <sstream>
 
@@ -301,6 +302,22 @@ public:
 	inline void	setTotalIndex(uint32_t idx) noexcept { m_uTotalIdx = idx; }
 	inline uint32_t getTotalIndex() const noexcept { return m_uTotalIdx; }
 
+	/*
+	 *	标准代码只由合约决定，第一次用到时转换一次，之后直接取
+	 *	可能有多个行情线程同时来设，先到的生效
+	 */
+	inline const std::string* getStdCode() const noexcept { return m_pStdCode.load(std::memory_order_acquire); }
+	inline const std::string* setStdCode(const std::string& stdCode)
+	{
+		const std::string* pNew = new std::string(stdCode);
+		const std::string* pOld = NULL;
+		if (m_pStdCode.compare_exchange_strong(pOld, pNew, std::memory_order_acq_rel))
+			return pNew;
+
+		delete pNew;
+		return pOld;
+	}
+
 	inline void setExtData(void* pExtData) noexcept { m_pExtData = pExtData; }
 	template<typename T>
 	inline T*	getExtData() noexcept { return static_cast<T*>(m_pExtData); }
@@ -309,8 +326,8 @@ protected:
 	WTSContractInfo()
 		: m_commInfo(NULL), m_openDate(19900101), m_expireDate(30991231)
 		, m_lMarginRatio(0), m_sMarginRatio(0), m_nFeeAlg(-1), m_uMarginFlag(0)
-		, m_uHotFlag(0), m_uTotalIdx(UINT_MAX), m_pExtData(NULL){}
-	virtual ~WTSContractInfo(){}
+		, m_uHotFlag(0), m_uTotalIdx(UINT_MAX), m_pExtData(NULL), m_pStdCode(NULL){}
+	virtual ~WTSContractInfo(){ delete m_pStdCode.load(std::memory_order_relaxed); }
 
 private:
 	std::string	m_strCode;
@@ -344,6 +361,8 @@ private:
 
 	uint32_t	m_uTotalIdx;	//合约全局索引，每次启动可能不同，只能在内存里用
 	void*		m_pExtData;		//扩展数据，主要是绑定一些和合约相关的数据，这样可以避免在很多地方建map，导致多次查找
+
+	std::atomic<const std::string*>	m_pStdCode;	//标准代码，第一次用到时填；放在最后，不改变已有成员的位置
 };
 
 
